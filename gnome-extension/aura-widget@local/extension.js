@@ -1,89 +1,55 @@
-// AURA Lyrics Widget — native GNOME Shell extension.
+// AURA Lyrics Widget — hot-swappable GNOME Shell extension entry point.
 //
-// Draws synced, word-by-word lyrics (and an optional clock) directly on the wallpaper
-// layer of the GNOME desktop: above the wallpaper, below windows, icons and the top bar.
-// No browser, no window. Track metadata and playback position come from any MPRIS player
-// on the session bus (Spotify desktop app, Rhythmbox, VLC, …); lyrics come from LRCLIB
-// with a local cache and are displayed word by word.
+// GJS caches ES modules by URI for the whole GNOME Shell session, so a normal extension
+// file can only be updated by logging out. This thin, stable loader avoids that:
+// on every enable (and whenever a widget source file changes in the installed extension
+// folder) it copies the app modules to ~/.cache/aura-widget/hot/<nonce>/ and imports them
+// from that unique path. Edits to app.js, view.js, model.js, mpris.js, lrclib.js, lrc.js or
+// stylesheet.css are therefore applied live, with no logout and no restart.
 //
-// Config: ~/.config/aura-widget/config.json (reloaded live when saved):
-//   { "clock": true, "clock_24h": true, "offset_ms": 0, "size": 1.0, "max_width": 0.72,
-//     "position_x": 0.5, "position_y": 0.56 }
-// Use the "AURA Widget — Move lyrics" mini app (aura-widget-mover) to drag the block anywhere.
+// Hot-swappable lyrics text: ~/.config/aura-widget/lyrics.txt (watched by app.js).
+// Reload failures keep the previous working version running and are logged.
 
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
+import St from 'gi://St';
 
-import { LyricsService } from './lrclib.js';
-import { MprisWatcher } from './mpris.js';
-import { AuraWidgetView } from './view.js';
-import { lyricFrame } from './model.js';
+const RUNTIME_FILES = ['app.js', 'view.js', 'model.js', 'mpris.js', 'lrclib.js', 'lrc.js'];
+const WATCH_FILES = new Set([...RUNTIME_FILES, 'stylesheet.css']);
+const RELOAD_DEBOUNCE_MS = 350;
 
-const POLL_MS = 300;
-const TICK_MS = 80;
-const CLOCK_MS = 1000;
-
-const DEFAULT_CONFIG = {
-  clock: true,
-  clock_24h: true,
-  offset_ms: 0,
-  size: 1.0,
-  max_width: 0.72,
-  // Centre of the lyrics block as a fraction of the monitor (0..1).
-  position_x: 0.5,
-  position_y: 0.56,
-};
-
-const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-
-function configPath() {
-  return GLib.build_filenamev([GLib.get_user_config_dir(), 'aura-widget', 'config.json']);
+function hotRoot() {
+  return GLib.build_filenamev([GLib.get_user_cache_dir(), 'aura-widget', 'hot']);
 }
 
-function loadConfig(log) {
-  const path = configPath();
-  let text = null;
+function removeTree(file) {
   try {
-    const [ok, bytes] = GLib.file_get_contents(path);
-    if (ok && bytes) text = new TextDecoder('utf-8').decode(bytes);
-  } catch (e) {
-    /* missing */
-  }
-  if (text === null) {
-    try {
-      GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o755);
-      GLib.file_set_contents(path, JSON.stringify(DEFAULT_CONFIG, null, 2) + '\n');
-    } catch (e) {
-      /* read-only config dir: defaults are fine */
+    const e = file.enumerate_children('standard::name,standard::type',
+      Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+    let info;
+    while ((info = e.next_file(null))) {
+      const child = e.get_child(info);
+      if (info.get_file_type() === Gio.FileType.DIRECTORY) removeTree(child);
+      else {
+        try { child.delete(null); } catch (err) { /* ignore */ }
+      }
     }
-    return { ...DEFAULT_CONFIG };
+    e.close(null);
+  } catch (err) {
+    /* not a directory / already gone */
   }
-  try {
-    const obj = JSON.parse(text);
-    return { ...DEFAULT_CONFIG, ...(obj && typeof obj === 'object' ? obj : {}) };
-  } catch (e) {
-    log('config.json is not valid JSON, using defaults');
-    return { ...DEFAULT_CONFIG };
-  }
+  try { file.delete(null); } catch (err) { /* ignore */ }
 }
 
-function clockStrings(cfg) {
-  const d = new Date();
-  let hh = d.getHours();
-  let suffix = '';
-  if (cfg.clock_24h === false) {
-    suffix = hh >= 12 ? ' PM' : ' AM';
-    hh = hh % 12 || 12;
-  }
-  const time = `${String(hh).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}${suffix}`;
-  const date = `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
-  return { time, date };
-}
-
-export default class AuraWidgetExtension extends Extension {
+export default class AuraWidgetHotLoader extends Extension {
   enable() {
+    this._active = true;
+    this._app = null;
+    this._seq = 0;
+    this._reloadId = 0;
+    this._dirMonitor = null;
+    this._dirMonitorId = 0;
     this._log = msg => {
       try {
         console.warn(`aura-widget: ${msg}`);
@@ -91,201 +57,191 @@ export default class AuraWidgetExtension extends Extension {
         /* ignore */
       }
     };
-    this._config = loadConfig(this._log);
+    this._cssFile = Gio.File.new_for_path(GLib.build_filenamev([this.path, 'stylesheet.css']));
 
-    this._view = new AuraWidgetView({ log: this._log });
-    this._view.mount(this._config);
-    this._clock = clockStrings(this._config);
-    this._view.setClock(this._clock);
-
-    this._lyrics = new LyricsService({ log: this._log });
-    this._mpris = new MprisWatcher({ log: this._log });
-
-    this._state = null;
-    this._anchorUs = 0;
-    this._trackKey = '';
-    this._doc = null;
-    this._frameKey = null;
-    this._pollBusy = false;
-    this._retryId = 0;
-    this._configReloadId = 0;
-
-    // Live config reload. Writes made by the mini app (atomic temp file + rename) emit
-    // several GFileMonitor events per save; coalesce them into one reload.
+    // Watch the installed extension folder for live edits.
     try {
-      const path = configPath();
-      GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o755);
-      this._configMonitor = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.NONE, null);
-      this._configChangedId = this._configMonitor.connect('changed', () => {
-        if (this._configReloadId) return;
-        this._configReloadId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 40, () => {
-          this._configReloadId = 0;
-          if (!this._view) return GLib.SOURCE_REMOVE;
-          this._config = loadConfig(this._log);
-          this._view.setConfig(this._config);
-          this._clock = clockStrings(this._config);
-          this._view.setClock(this._clock);
-          this._frameKey = null;
+      this._dirMonitor = Gio.File.new_for_path(this.path)
+        .monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
+      this._dirMonitorId = this._dirMonitor.connect('changed', (_mon, file, other) => {
+        if (!this._active) return;
+        const a = file ? file.get_basename() : '';
+        const b = other ? other.get_basename() : '';
+        if (!WATCH_FILES.has(a) && !WATCH_FILES.has(b)) return;
+        if (this._reloadId) GLib.source_remove(this._reloadId);
+        this._reloadId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RELOAD_DEBOUNCE_MS, () => {
+          this._reloadId = 0;
+          this._reload().catch(e => this._log('reload failed: ' + (e?.message || e)));
           return GLib.SOURCE_REMOVE;
         });
       });
     } catch (e) {
-      this._configMonitor = null;
-      this._configReloadId = 0;
+      this._log('file monitor failed: ' + e);
     }
 
-    this._pollId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, POLL_MS, () => {
-      this._poll();
-      return GLib.SOURCE_CONTINUE;
+    return this._load().catch(e => {
+      this._log('load failed: ' + (e?.message || e));
+      throw e;
     });
-    this._tickId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TICK_MS, () => {
-      try {
-        this._tick();
-      } catch (e) {
-        this._log('tick failed: ' + e);
-      }
-      return GLib.SOURCE_CONTINUE;
-    });
-    this._clockId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, CLOCK_MS, () => {
-      this._clock = clockStrings(this._config);
-      this._view.setClock(this._clock);
-      return GLib.SOURCE_CONTINUE;
-    });
-    this._poll();
   }
 
   disable() {
-    for (const id of [this._pollId, this._tickId, this._clockId, this._retryId, this._configReloadId]) {
-      if (id) GLib.source_remove(id);
+    this._active = false;
+    this._seq++;
+    if (this._reloadId) {
+      GLib.source_remove(this._reloadId);
+      this._reloadId = 0;
     }
-    this._pollId = this._tickId = this._clockId = this._retryId = this._configReloadId = 0;
-    if (this._configMonitor) {
+    if (this._dirMonitor) {
       try {
-        if (this._configChangedId) this._configMonitor.disconnect(this._configChangedId);
-        this._configMonitor.cancel();
+        if (this._dirMonitorId) this._dirMonitor.disconnect(this._dirMonitorId);
+        this._dirMonitor.cancel();
       } catch (e) {
         /* ignore */
       }
-      this._configMonitor = null;
+      this._dirMonitor = null;
+      this._dirMonitorId = 0;
     }
-    if (this._lyrics) {
-      this._lyrics.destroy();
-      this._lyrics = null;
+    const app = this._app;
+    this._app = null;
+    if (app) {
+      try {
+        app.disable();
+      } catch (e) {
+        this._log('app disable failed: ' + e);
+      }
     }
-    if (this._view) {
-      this._view.unmount();
-      this._view = null;
-    }
-    this._mpris = null;
-    this._state = null;
-    this._doc = null;
+    this._pruneHot('');
   }
 
-  _poll() {
-    if (this._pollBusy || !this._mpris) return;
-    this._pollBusy = true;
+  async _importFresh() {
+    const root = hotRoot();
+    const nonce = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const dir = GLib.build_filenamev([root, nonce]);
+    GLib.mkdir_with_parents(dir, 0o755);
+    for (const name of RUNTIME_FILES) {
+      const src = GLib.build_filenamev([this.path, name]);
+      const dst = GLib.build_filenamev([dir, name]);
+      let ok = false;
+      let bytes = null;
+      try {
+        [ok, bytes] = GLib.file_get_contents(src);
+      } catch (e) {
+        ok = false;
+      }
+      if (!ok || !bytes) {
+        removeTree(Gio.File.new_for_path(dir));
+        throw new Error(`cannot read ${name}`);
+      }
+      if (!GLib.file_set_contents(dst, bytes)) {
+        removeTree(Gio.File.new_for_path(dir));
+        throw new Error(`cannot copy ${name}`);
+      }
+    }
+    const entry = Gio.File.new_for_path(GLib.build_filenamev([dir, 'app.js']));
     try {
-      this._mpris.poll(state => {
-        this._pollBusy = false;
-        try {
-          this._onState(state);
-        } catch (e) {
-          this._log('state handling failed: ' + e);
-        }
-      });
+      const mod = await import(entry.get_uri());
+      return { mod, name: nonce };
     } catch (e) {
-      this._pollBusy = false;
-      this._log('poll failed: ' + e);
+      removeTree(Gio.File.new_for_path(dir));
+      throw e;
     }
   }
 
-  _onState(state) {
-    this._state = state;
-    this._anchorUs = GLib.get_monotonic_time();
-    if (!state || !state.title) {
-      if (this._trackKey !== '') this._setTrack('', null);
+  _pruneHot(keep = '') {
+    const root = Gio.File.new_for_path(hotRoot());
+    if (!root.query_exists(null)) return;
+    try {
+      const e = root.enumerate_children('standard::name,standard::type',
+        Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+      let info;
+      while ((info = e.next_file(null))) {
+        if (info.get_name() !== keep) removeTree(e.get_child(info));
+      }
+      e.close(null);
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  _reloadStylesheet() {
+    // GNOME Shell loaded stylesheet.css for the extension from this same path when the
+    // extension was enabled; unload + load makes St re-read the edited file.
+    try {
+      const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
+      theme.unload_stylesheet(this._cssFile);
+      theme.load_stylesheet(this._cssFile);
+    } catch (e) {
+      this._log('stylesheet reload failed: ' + (e?.message || e));
+    }
+  }
+
+  async _load() {
+    const seq = ++this._seq;
+    const { mod, name } = await this._importFresh();
+    if (!this._active || seq !== this._seq) {
+      this._pruneHot('');
       return;
     }
-    const key = `${state.artist}|${state.title}|${state.album}|${Math.round(state.durationMs / 1000)}`;
-    if (key !== this._trackKey) this._setTrack(key, state);
-  }
-
-  _setTrack(key, state) {
-    this._trackKey = key;
-    this._frameKey = null;
-    this._doc = null;
-    if (this._retryId) {
-      GLib.source_remove(this._retryId);
-      this._retryId = 0;
-    }
-    if (!key || !state) {
-      this._view.setLyrics(null);
+    const App = mod.default;
+    const app = new App(this, this._log);
+    await app.enable();
+    if (!this._active || seq !== this._seq) {
+      try { app.disable(); } catch (e) { /* ignore */ }
+      this._pruneHot('');
       return;
     }
-    this._view.setLyrics(null);
-    this._requestLyrics(key, state);
+    this._app = app;
+    this._pruneHot(name);
   }
 
-  _requestLyrics(key, state) {
-    const track = {
-      artist: state.artist,
-      title: state.title,
-      album: state.album,
-      durationSec: state.durationMs / 1000,
-    };
-    this._lyrics.lookup(track, (doc, err) => {
-      if (key !== this._trackKey) return; // track changed meanwhile
-      if (doc) {
-        this._doc = doc;
-        this._frameKey = null;
+  async _reload() {
+    if (!this._active) return;
+    const seq = ++this._seq;
+    let fresh;
+    try {
+      fresh = await this._importFresh();
+    } catch (e) {
+      // Broken edit: keep the previous working version running.
+      this._log('reload failed (old version kept): ' + (e?.message || e));
+      return;
+    }
+    if (!this._active || seq !== this._seq) {
+      this._pruneHot('');
+      return;
+    }
+    this._reloadStylesheet();
+    const oldApp = this._app;
+    this._app = null;
+    if (oldApp) {
+      try {
+        oldApp.disable();
+      } catch (e) {
+        this._log('old disable failed: ' + e);
+      }
+    }
+    const app = new fresh.mod.default(this, this._log);
+    try {
+      await app.enable();
+      if (!this._active || seq !== this._seq) {
+        try { app.disable(); } catch (e) { /* ignore */ }
+        this._pruneHot('');
         return;
       }
-      if (err === 'network') {
-        this._retryId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 6000, () => {
-          this._retryId = 0;
-          if (this._trackKey === key && this._state) this._requestLyrics(key, this._state);
-          return GLib.SOURCE_REMOVE;
-        });
+      this._app = app;
+      this._pruneHot(fresh.name);
+      this._log('hot reload ok');
+    } catch (e) {
+      this._log('reload enable failed: ' + (e?.message || e));
+      if (oldApp && this._active) {
+        try {
+          await oldApp.enable();
+          this._app = oldApp;
+          this._log('rolled back to previous version');
+        } catch (e2) {
+          this._log('rollback failed: ' + (e2?.message || e2));
+        }
       }
-    });
-  }
-
-  _positionMs() {
-    const st = this._state;
-    if (!st) return 0;
-    let pos = st.positionMs;
-    if (st.playing && this._anchorUs > 0) {
-      const elapsedMs = (GLib.get_monotonic_time() - this._anchorUs) / 1000;
-      if (elapsedMs > 0 && elapsedMs < 5000) pos += elapsedMs * (st.rate || 1);
     }
-    if (st.durationMs > 0) pos = Math.max(0, Math.min(pos, st.durationMs));
-    return pos;
-  }
-
-  _tick() {
-    if (!this._view) return;
-    this._view.raise();
-
-    const st = this._state;
-    if (!st || !st.title || st.status === 'Stopped' || !this._doc) {
-      if (this._frameKey !== '') {
-        this._frameKey = '';
-        this._view.setLyrics(null);
-      }
-      return;
-    }
-    const offset = Number(this._config.offset_ms) || 0;
-    const frame = lyricFrame(this._doc, this._positionMs() + offset);
-    if (!frame) {
-      if (this._frameKey !== '') {
-        this._frameKey = '';
-        this._view.setLyrics(null);
-      }
-      return;
-    }
-    const key = `${this._trackKey}#${frame.key}`;
-    if (key === this._frameKey) return;
-    this._frameKey = key;
-    this._view.setLyrics({ prev: frame.prev, curMarkup: frame.curMarkup, next: frame.next });
   }
 }

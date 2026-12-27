@@ -1,5 +1,6 @@
 // Unit tests for lrc.js — run with: gjs -m tests/test-lrc.mjs
-import { parseLrc, stampToMs, splitWordsProportional, findActiveLine, spokenWordCount } from '../lrc.js';
+import { parseLrc, parseOverride, stampToMs, splitWordsProportional, findActiveLine, spokenWordCount } from '../lrc.js';
+import { lyricFrame } from '../model.js';
 
 let passed = 0;
 let failed = 0;
@@ -116,6 +117,24 @@ check('empty input', parseLrc('', 0).lines.length === 0);
 {
   const g = parseLrc('[not a time] nothing', 0);
   check('garbage input falls back to plain', !g.synced && g.lines.length === 1 && g.lines[0].text === '[not a time] nothing');
+}
+
+// --- hot-swappable custom text (lyrics.txt override)
+{
+  check('override empty -> null', parseOverride('   \n\t ') === null);
+  check('override non-string -> null', parseOverride(null) === null);
+  const p = parseOverride('Hello hot world\nSecond line');
+  check('override plain not synced', p && !p.synced && p.plain);
+  eq('override plain lines', p.lines.map(l => l.text), ['Hello hot world', 'Second line']);
+  eq('override plain totalMs', p.totalMs, 8000);
+  eq('override plain line start', [p.lines[0].start, p.lines[1].start], [0, 4000]);
+  check('override plain words timed', p.lines[0].words.length === 3 && p.lines[0].words[0].start === 0 && p.lines[0].words[2].start > 0);
+  eq('override plain frame at 0', lyricFrame({ lines: p.lines }, 0).curMarkup.includes('Hello'), true);
+  eq('override plain frame at 4100 next', lyricFrame({ lines: p.lines }, 4100).prev, 'Hello hot world');
+  const l = parseOverride('[00:02.00]One two\n[00:05.00]Three');
+  check('override lrc synced', l && l.synced && !l.plain && l.lines.length === 2);
+  eq('override lrc starts', l.lines.map(x => x.start), [2000, 5000]);
+  eq('override lrc totalMs', l.totalMs, l.lines[1].end);
 }
 
 print(`${failed === 0 ? 'OK' : 'FAILED'}: ${passed} passed, ${failed} failed`);

@@ -68,12 +68,11 @@ if [ ! -f "${SRC}/extension.js" ]; then
   exit 1
 fi
 
-# 1. extension files
-mkdir -p "$(dirname "${DST}")"
-rm -rf "${DST}"
-mkdir -p "${DST}"
-for f in metadata.json extension.js stylesheet.css lrc.js lrclib.js mpris.js model.js view.js; do
-  cp "${SRC}/${f}" "${DST}/${f}"
+# 1. extension files (copy in place: the installed hot-reload loader watches this folder,
+# so updating files applies live without logging out)
+mkdir -p "$(dirname "${DST}")" "${DST}"
+for f in metadata.json extension.js stylesheet.css lrc.js lrclib.js mpris.js model.js view.js app.js; do
+  [ -f "${SRC}/${f}" ] && cp "${SRC}/${f}" "${DST}/${f}"
 done
 echo "▸ Estensione copiata in ${DST}"
 

@@ -183,6 +183,42 @@ export function parseLrc(raw, durationMs = 0) {
   return { synced: true, lines };
 }
 
+/**
+ * Build a displayable document for the hot-swappable custom text file (lyrics.txt).
+ * - If `raw` contains LRC timestamps -> synced document (same shape as parseLrc).
+ * - Otherwise each non-empty line becomes a karaoke line lasting `lineMs`, with
+ *   word-by-word timing spread across the line, so plain text can be shown live too.
+ * Returns `{ synced, plain, lines, totalMs }` or null when the text is empty.
+ */
+export function parseOverride(raw, lineMs = 4000) {
+  if (typeof raw !== 'string') return null;
+  const text = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
+  if (!text) return null;
+  if (/\[\d+:\d{1,2}(?:[.:]\d{1,3})?\]/.test(text)) {
+    const doc = parseLrc(text);
+    if (doc.lines.length) {
+      const last = doc.lines[doc.lines.length - 1];
+      return {
+        synced: true, plain: false, lines: doc.lines,
+        totalMs: Math.max(1, last.end || last.start + lineMs),
+      };
+    }
+  }
+  const lines = [];
+  let idx = 0;
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const start = idx * lineMs;
+    const end = start + lineMs;
+    const words = splitWordsProportional(line, start, Math.max(start + 600, end - 600));
+    lines.push({ start, end, text: line, words });
+    idx++;
+  }
+  if (!lines.length) return null;
+  return { synced: false, plain: true, lines, totalMs: lines.length * lineMs };
+}
+
 /** Index of the last line whose start <= posMs (-1 before the first line). */
 export function findActiveLine(lines, posMs) {
   let lo = 0;
