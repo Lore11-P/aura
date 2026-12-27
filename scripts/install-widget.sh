@@ -2,8 +2,8 @@
 # =============================================================================
 #  AURA Lyrics Widget — install / uninstall the native GNOME Shell extension
 #
-#    ./scripts/install-widget.sh              install + enable (logout/login to load) + mini app
-#    ./scripts/install-widget.sh --uninstall  remove extension, fonts, config entry and mini app
+#    ./scripts/install-widget.sh              install + enable widget + unified AURA app
+#    ./scripts/install-widget.sh --uninstall  remove extension, fonts, app and config entry
 # =============================================================================
 set -euo pipefail
 
@@ -13,15 +13,17 @@ UUID="aura-widget@local"
 DST="${HOME}/.local/share/gnome-shell/extensions/${UUID}"
 FONTS_DIR="${HOME}/.local/share/fonts"
 CFG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/aura-widget"
-MOVER_SRC="${ROOT}/tools/widget-mover"
-MOVER_APP_ID="io.github.aura.WidgetMover"
-MOVER_BIN="${HOME}/.local/bin/aura-widget-mover"
+HUB_SRC="${ROOT}/tools/aura-hub"
+HUB_APP_ID="io.github.aura.Hub"
+HUB_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/aura-hub"
+HUB_BIN="${HOME}/.local/bin/aura-hub"
 APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor"
 DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
 [ -n "${DESKTOP_DIR}" ] || DESKTOP_DIR="${HOME}/Desktop"
-MOVER_DESKTOP="${APPS_DIR}/${MOVER_APP_ID}.desktop"
-MOVER_SHORTCUT="${DESKTOP_DIR}/aura-widget-mover.desktop"
+HUB_DESKTOP="${APPS_DIR}/${HUB_APP_ID}.desktop"
+HUB_SHORTCUT="${DESKTOP_DIR}/aura-hub.desktop"
+OLD_MOVER_APP_ID="io.github.aura.WidgetMover"
 
 gsettings_set() { # $1 = add | remove
   python3 - "$UUID" "$1" <<'PY'
@@ -53,10 +55,15 @@ if [ "${1:-}" = "--uninstall" ]; then
   rm -f "${FONTS_DIR}/Outfit-Medium.ttf" "${FONTS_DIR}/Outfit-SemiBold.ttf" "${FONTS_DIR}/Inter-Medium.ttf"
   fc-cache -f "${FONTS_DIR}" >/dev/null 2>&1 || true
   gsettings_set remove
-  # mini app "Sposta widget testi" + launcher + icone
-  rm -f "${MOVER_BIN}" "${MOVER_DESKTOP}" "${MOVER_SHORTCUT}"
-  rm -f "${ICONS_DIR}/scalable/apps/${MOVER_APP_ID}.svg"
-  rm -f "${ICONS_DIR}/128x128/apps/${MOVER_APP_ID}.png" "${ICONS_DIR}/256x256/apps/${MOVER_APP_ID}.png" "${ICONS_DIR}/512x512/apps/${MOVER_APP_ID}.png"
+  # app unica AURA + launcher + icone (e vecchia mini app "Sposta widget testi")
+  rm -rf "${HUB_DIR}"
+  rm -f "${HUB_BIN}" "${HUB_DESKTOP}" "${HUB_SHORTCUT}"
+  rm -f "${ICONS_DIR}/scalable/apps/${HUB_APP_ID}.svg"
+  rm -f "${ICONS_DIR}/128x128/apps/${HUB_APP_ID}.png" "${ICONS_DIR}/256x256/apps/${HUB_APP_ID}.png" "${ICONS_DIR}/512x512/apps/${HUB_APP_ID}.png"
+  rm -f "${HOME}/.local/bin/aura-widget-mover" "${APPS_DIR}/${OLD_MOVER_APP_ID}.desktop" \
+        "${DESKTOP_DIR}/aura-widget-mover.desktop" "${HOME}/Desktop/aura-widget-mover.desktop"
+  rm -f "${ICONS_DIR}/scalable/apps/${OLD_MOVER_APP_ID}.svg"
+  rm -f "${ICONS_DIR}/128x128/apps/${OLD_MOVER_APP_ID}.png" "${ICONS_DIR}/256x256/apps/${OLD_MOVER_APP_ID}.png" "${ICONS_DIR}/512x512/apps/${OLD_MOVER_APP_ID}.png"
   update-desktop-database "${APPS_DIR}" >/dev/null 2>&1 || true
   gtk-update-icon-cache -f -t "${ICONS_DIR}" >/dev/null 2>&1 || true
   echo "✓ AURA Lyrics Widget rimosso. Esci e rientra per applicare."
@@ -103,18 +110,22 @@ fi
 gsettings_set add
 gnome-extensions enable "${UUID}" >/dev/null 2>&1 || true
 
-# 5. mini app "Sposta widget testi" (GTK4/Adw, GJS): sposta il blocco dei testi in tempo reale
-if [ -f "${MOVER_SRC}/mover.js" ]; then
-  mkdir -p "${HOME}/.local/bin" "${APPS_DIR}" "${DESKTOP_DIR}" \
+# 5. app unica AURA (GTK4/Adw, GJS): Sfondo (motore Aura) + Testi (widget) + Spotify (MPRIS)
+if [ -f "${HUB_SRC}/aura-hub.js" ]; then
+  mkdir -p "${HUB_DIR}" "${HOME}/.local/bin" "${APPS_DIR}" "${DESKTOP_DIR}" \
            "${ICONS_DIR}/scalable/apps" "${ICONS_DIR}/128x128/apps" "${ICONS_DIR}/256x256/apps" "${ICONS_DIR}/512x512/apps"
-  cp "${MOVER_SRC}/mover.js" "${MOVER_BIN}"
-  chmod +x "${MOVER_BIN}"
-  cp "${MOVER_SRC}/icon.svg" "${ICONS_DIR}/scalable/apps/${MOVER_APP_ID}.svg"
+  for f in config.js aura.js spotify.js aura-hub.js; do
+    [ -f "${HUB_SRC}/${f}" ] && cp "${HUB_SRC}/${f}" "${HUB_DIR}/${f}"
+  done
+  chmod +x "${HUB_DIR}/aura-hub.js"
+  printf '#!/bin/bash\nexec gjs -m "%s/aura-hub.js" "$@"\n' "${HUB_DIR}" > "${HUB_BIN}"
+  chmod +x "${HUB_BIN}"
+  cp "${HUB_SRC}/icon.svg" "${ICONS_DIR}/scalable/apps/${HUB_APP_ID}.svg"
   for sz in 128 256 512; do
-    [ -f "${MOVER_SRC}/icon-${sz}.png" ] && cp "${MOVER_SRC}/icon-${sz}.png" "${ICONS_DIR}/${sz}x${sz}/apps/${MOVER_APP_ID}.png"
+    [ -f "${HUB_SRC}/icon-${sz}.png" ] && cp "${HUB_SRC}/icon-${sz}.png" "${ICONS_DIR}/${sz}x${sz}/apps/${HUB_APP_ID}.png"
   done
   # Quote the Exec path for the desktop-entry spec (handles spaces/special chars in $HOME).
-  python3 - "${MOVER_SRC}/${MOVER_APP_ID}.desktop.in" "${MOVER_DESKTOP}" "${MOVER_BIN}" <<'PY'
+  python3 - "${HUB_SRC}/${HUB_APP_ID}.desktop.in" "${HUB_DESKTOP}" "${HUB_BIN}" <<'PY'
 import sys
 tpl, out, exe = sys.argv[1:4]
 quoted = '"' + exe.replace('\\', '\\\\').replace('"', '\\"').replace('`', '\\`').replace('$', '\\$') + '"'
@@ -123,13 +134,18 @@ with open(tpl, encoding='utf-8') as f:
 with open(out, 'w', encoding='utf-8') as f:
     f.write(text)
 PY
-  chmod +x "${MOVER_DESKTOP}"
-  cp "${MOVER_DESKTOP}" "${MOVER_SHORTCUT}"
-  chmod +x "${MOVER_SHORTCUT}"
-  gio set "${MOVER_SHORTCUT}" metadata::trusted true >/dev/null 2>&1 || true
+  chmod +x "${HUB_DESKTOP}"
+  cp "${HUB_DESKTOP}" "${HUB_SHORTCUT}"
+  chmod +x "${HUB_SHORTCUT}"
+  gio set "${HUB_SHORTCUT}" metadata::trusted true >/dev/null 2>&1 || true
+  # remove the old "Sposta widget testi" mini app: everything is in AURA now
+  rm -f "${HOME}/.local/bin/aura-widget-mover" "${APPS_DIR}/${OLD_MOVER_APP_ID}.desktop" \
+        "${DESKTOP_DIR}/aura-widget-mover.desktop" "${HOME}/Desktop/aura-widget-mover.desktop"
+  rm -f "${ICONS_DIR}/scalable/apps/${OLD_MOVER_APP_ID}.svg"
+  rm -f "${ICONS_DIR}/128x128/apps/${OLD_MOVER_APP_ID}.png" "${ICONS_DIR}/256x256/apps/${OLD_MOVER_APP_ID}.png" "${ICONS_DIR}/512x512/apps/${OLD_MOVER_APP_ID}.png"
   update-desktop-database "${APPS_DIR}" >/dev/null 2>&1 || true
   gtk-update-icon-cache -f -t "${ICONS_DIR}" >/dev/null 2>&1 || true
-  echo "▸ Mini app installata: ${MOVER_BIN} + scorciatoia sul Desktop (Sposta widget testi)"
+  echo "▸ App unica AURA installata: ${HUB_BIN} + scorciatoia sul Desktop (Sfondo · Testi · Spotify)"
 fi
 
 # 6. compatibilità Aura 2.2.0 su GNOME 51 (panoramica / tasto Super)
@@ -137,10 +153,11 @@ if [ -f "${ROOT}/scripts/patch-aura-overview.sh" ]; then
   bash "${ROOT}/scripts/patch-aura-overview.sh" || true
 fi
 
-echo "✓ AURA Lyrics Widget installato."
+echo "✓ AURA installato."
 echo "  ▸ Esci e rientra (logout/login) una volta: su GNOME Wayland le nuove estensioni"
 echo "    vengono caricate al login. Il widget disegna i testi sopra lo sfondo attuale"
 echo "    (immagine o wallpaper animato dell'app Aura), sotto finestre, icone e top bar."
-echo "  ▸ Per spostarlo: apri «Sposta widget testi» (menu Applicazioni o scorciatoia sul"
-echo "    Desktop) e trascina le righe nell'anteprima: il widget si muove in tempo reale."
+echo "  ▸ App unica «AURA» (menu Applicazioni o scorciatoia sul Desktop): scheda Sfondo"
+echo "    per la libreria e i controlli Aura, scheda Testi per spostare il widget e il"
+echo "    testo hot-swap, scheda Spotify con brano e controlli di riproduzione."
 echo "  ▸ Config: ${CFG_DIR}/config.json   Test: gjs -m ${SRC}/tests/test-lrc.mjs"

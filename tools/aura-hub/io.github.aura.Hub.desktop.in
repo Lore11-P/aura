@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=AURA
+Comment=Sfondo animato, testi sincronizzati e Spotify in un'unica app
+Exec=@EXEC@
+Icon=io.github.aura.Hub
+Terminal=false
+Categories=Utility;DesktopSettings;AudioVideo;
+Keywords=aura;wallpaper;sfondo;sfondi;lyrics;testi;spotify;widget;
+StartupNotify=true
+StartupWMClass=io.github.aura.Hub

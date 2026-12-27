@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CLI/config tests for tools/widget-mover/mover.js.
+# CLI/config tests for tools/aura-hub/aura-hub.js.
 #
 # Every gjs invocation runs with XDG_CONFIG_HOME and HOME pointed inside a
 # throwaway mktemp directory, so the real ~/.config/aura-widget/config.json is
@@ -8,7 +8,7 @@
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MOVER="$SCRIPT_DIR/../mover.js"
+MOVER="$SCRIPT_DIR/../aura-hub.js"
 GJS_TIMEOUT=10
 
 TMP_ROOT="$(mktemp -d)"
@@ -16,7 +16,7 @@ cleanup() { rm -rf "$TMP_ROOT"; }
 trap cleanup EXIT
 
 if [ ! -f "$MOVER" ]; then
-  echo "mover.js not found: $MOVER" >&2
+  echo "aura-hub.js not found: $MOVER" >&2
   exit 2
 fi
 for bin in gjs jq timeout sha256sum; do
