@@ -133,6 +133,11 @@ PY
   echo "▸ Mini app installata: ${MOVER_BIN} + scorciatoia sul Desktop (Sposta widget testi)"
 fi
 
+# 6. compatibilità Aura 2.2.0 su GNOME 51 (panoramica / tasto Super)
+if [ -f "${ROOT}/scripts/patch-aura-overview.sh" ]; then
+  bash "${ROOT}/scripts/patch-aura-overview.sh" || true
+fi
+
 echo "✓ AURA Lyrics Widget installato."
 echo "  ▸ Esci e rientra (logout/login) una volta: su GNOME Wayland le nuove estensioni"
 echo "    vengono caricate al login. Il widget disegna i testi sopra lo sfondo attuale"

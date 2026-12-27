@@ -50,6 +50,7 @@ AURA include un'**app nativa** per GNOME Shell: l'estensione **AURA Lyrics Widge
 - **Sposta widget testi** (mini app GTK4/libadwaita in GJS, pacchetto `io.github.aura.WidgetMover`): si apre dal menu Applicazioni («Sposta widget testi»), dalla scorciatoia sul Desktop oppure con `aura-widget-mover` / `./tools/widget-mover/mover.js`. Mostra un'anteprima dal vivo con il blocco dei testi: si trascinano le righe liberamente (anche cliccando un punto qualsiasi dell'anteprima), oppure si usano la griglia di 9 preset 3×3, gli slider *Dimensione testo* (`size`) e *Larghezza riga* (`max_width`), l'interruttore *Orologio*, *Reimposta* e le frecce della tastiera per spostamenti fini (**Maiusc** = più veloce). Ogni modifica viene scritta subito in `~/.config/aura-widget/config.json`: l'estensione osserva il file con `Gio.FileMonitor` e riposiziona il widget in tempo reale.
 - **Configurazione** (`~/.config/aura-widget/config.json`, ricaricata a caldo): `clock` (bool), `clock_24h` (bool), `offset_ms` (anticipa/ritarda i testi in ms), `size` (scala testo/orologio), `max_width` (larghezza massima riga, frazione del monitor), `position_x` e `position_y` (centro del testo visibile come frazione del monitor, 0..1; default `0.5` e `0.56`). Da riga di comando: `aura-widget-mover --set X Y` (imposta la posizione) e `aura-widget-mover --print` (stampa la config corrente).
 - **Coesiste** con l'estensione dell'app nativa *Aura* (`aura-wallpaper@antwny.github.io`): quella dipinge il wallpaper (anche video), questa tiene i testi sopra.
+- **Nota Aura 2.2.0 su GNOME 51 (tasto Super)**: l'estensione Aura aggancia il video-wallpaper anche agli sfondi `WorkspaceBackground` della panoramica; premendo Super la panoramica può mostrare strisce colorate o restare vuota (migliaia di warning Clutter nei log). `scripts/install-widget.sh` chiama `scripts/patch-aura-overview.sh`, che limita il layer video allo sfondo del desktop (backup `extension.js.orig-*`): il video resta sul desktop e la panoramica torna funzionante con sfondo statico. La patch è idempotente e richiede logout/login.
 - **Test**: `gjs -m gnome-extension/aura-widget@local/tests/test-lrc.mjs` (49 controlli sul parser LRC), `tests/test-live.mjs` (MPRIS reale di Spotify + lookup LRCLIB reale + cache + markup) e `bash tools/widget-mover/tests/test-cli.sh` (test CLI della mini app: `--print`, `--set X Y` e config).
 
 ### Interfaccia e modalità extra
@@ -185,6 +186,7 @@ aura/
 ├─ public/                      # icona, manifest PWA, service worker, icone PNG
 ├─ scripts/qa.mjs               # suite QA Playwright (53 controlli + screenshot)
 ├─ scripts/install-widget.sh    # installa/rimuove l'app nativa GNOME (estensione + font + config + mini app)
+├─ scripts/patch-aura-overview.sh # fix panoramica GNOME 51 per Aura 2.2.0 (tasto Super)
 ├─ gnome-extension/aura-widget@local/   # app nativa GNOME Shell: widget testi sopra lo sfondo (MPRIS + LRCLIB)
 ├─ tools/widget-mover/           # mini app "Sposta widget testi" (GTK4/Adw, GJS): mover.js, icona, .desktop, test/
 ├─ docs/screenshots/            # screenshot della documentazione
