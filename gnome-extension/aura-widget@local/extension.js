@@ -7,7 +7,9 @@
 // with a local cache and are displayed word by word.
 //
 // Config: ~/.config/aura-widget/config.json (reloaded live when saved):
-//   { "clock": true, "clock_24h": true, "offset_ms": 0, "size": 1.0, "max_width": 0.72 }
+//   { "clock": true, "clock_24h": true, "offset_ms": 0, "size": 1.0, "max_width": 0.72,
+//     "position_x": 0.5, "position_y": 0.56 }
+// Use the "AURA Widget — Move lyrics" mini app (aura-widget-mover) to drag the block anywhere.
 
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import GLib from 'gi://GLib';
@@ -28,6 +30,9 @@ const DEFAULT_CONFIG = {
   offset_ms: 0,
   size: 1.0,
   max_width: 0.72,
+  // Centre of the lyrics block as a fraction of the monitor (0..1).
+  position_x: 0.5,
+  position_y: 0.56,
 };
 
 const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -103,21 +108,30 @@ export default class AuraWidgetExtension extends Extension {
     this._frameKey = null;
     this._pollBusy = false;
     this._retryId = 0;
+    this._configReloadId = 0;
 
-    // Live config reload
+    // Live config reload. Writes made by the mini app (atomic temp file + rename) emit
+    // several GFileMonitor events per save; coalesce them into one reload.
     try {
       const path = configPath();
       GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o755);
       this._configMonitor = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.NONE, null);
       this._configChangedId = this._configMonitor.connect('changed', () => {
-        this._config = loadConfig(this._log);
-        this._view.setConfig(this._config);
-        this._clock = clockStrings(this._config);
-        this._view.setClock(this._clock);
-        this._frameKey = null;
+        if (this._configReloadId) return;
+        this._configReloadId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 40, () => {
+          this._configReloadId = 0;
+          if (!this._view) return GLib.SOURCE_REMOVE;
+          this._config = loadConfig(this._log);
+          this._view.setConfig(this._config);
+          this._clock = clockStrings(this._config);
+          this._view.setClock(this._clock);
+          this._frameKey = null;
+          return GLib.SOURCE_REMOVE;
+        });
       });
     } catch (e) {
       this._configMonitor = null;
+      this._configReloadId = 0;
     }
 
     this._pollId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, POLL_MS, () => {
@@ -141,10 +155,10 @@ export default class AuraWidgetExtension extends Extension {
   }
 
   disable() {
-    for (const id of [this._pollId, this._tickId, this._clockId, this._retryId]) {
+    for (const id of [this._pollId, this._tickId, this._clockId, this._retryId, this._configReloadId]) {
       if (id) GLib.source_remove(id);
     }
-    this._pollId = this._tickId = this._clockId = this._retryId = 0;
+    this._pollId = this._tickId = this._clockId = this._retryId = this._configReloadId = 0;
     if (this._configMonitor) {
       try {
         if (this._configChangedId) this._configMonitor.disconnect(this._configChangedId);

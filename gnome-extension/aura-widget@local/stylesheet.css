@@ -29,6 +29,7 @@
 }
 
 .aura-widget-prev {
+  text-align: center;
   font-family: Outfit;
   font-weight: 500;
   color: rgba(255, 247, 236, 0.62);
@@ -36,6 +37,7 @@
 }
 
 .aura-widget-cur {
+  text-align: center;
   font-family: Outfit;
   font-weight: 600;
   color: #fff7ec;
@@ -43,6 +45,7 @@
 }
 
 .aura-widget-next {
+  text-align: center;
   font-family: Outfit;
   font-weight: 500;
   color: rgba(255, 247, 236, 0.46);

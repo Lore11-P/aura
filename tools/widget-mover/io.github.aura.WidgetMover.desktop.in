@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Sposta widget testi
+Comment=Sposta il widget dei testi AURA in qualsiasi punto del desktop
+Exec=@EXEC@
+Icon=io.github.aura.WidgetMover
+Terminal=false
+Categories=Utility;DesktopSettings;
+Keywords=aura;lyrics;widget;testi;testo;sposta;posizione;lyrics;move;
+StartupNotify=true
+StartupWMClass=io.github.aura.WidgetMover

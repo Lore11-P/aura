@@ -46,10 +46,11 @@ AURA include un'**app nativa** per GNOME Shell: l'estensione **AURA Lyrics Widge
 - **Cosa mostra**: la riga precedente (piccola, attenuata), la riga attiva grande con **rivelazione parola per parola** (parole già cantate bianco caldo, prossime al 42% di opacità, ombra morbida per leggibilità su qualsiasi sfondo) e la riga successiva; orologio opzionale in alto a destra sotto la top bar.
 - **Dove sta**: nel layer dello sfondo di GNOME Shell (sopra wallpaper e video-wallpaper, sotto finestre, icone del desktop e top bar). Si ri-alza da solo quando cambia lo sfondo o il monitor; una copia per monitor.
 - **Da dove prende i dati**: metadati e posizione da qualunque player **MPRIS** sul bus di sessione (app Spotify desktop, Rhythmbox, VLC, mpv, …) e testi sincronizzati da **LRCLIB** (lookup esatto + ricerca fuzzy, cache in `~/.cache/aura-widget/lyrics/`). Nessun account, nessuna API key, nessun Chromium.
-- **Installa**: `./scripts/install-widget.sh` (oppure `./launch.sh --install`) copia l'estensione in `~/.local/share/gnome-shell/extensions/aura-widget@local`, installa i font Outfit/Inter in `~/.local/share/fonts`, crea `~/.config/aura-widget/config.json` e abilita l'estensione. Su GNOME Wayland serve **un logout/login** per caricarla. Disinstalla: `./launch.sh --uninstall`.
-- **Configurazione** (`~/.config/aura-widget/config.json`, ricaricata a caldo): `clock` (bool), `clock_24h` (bool), `offset_ms` (anticipa/ritarda i testi in ms), `size` (scala testo/orologio), `max_width` (larghezza massima riga, frazione del monitor).
+- **Installa**: `./scripts/install-widget.sh` (oppure `./launch.sh --install`) copia l'estensione in `~/.local/share/gnome-shell/extensions/aura-widget@local`, installa i font Outfit/Inter in `~/.local/share/fonts`, crea `~/.config/aura-widget/config.json`, abilita l'estensione e installa la mini app **Sposta widget testi** (`~/.local/bin/aura-widget-mover`, icona `io.github.aura.WidgetMover` in hicolor, voce nel menu Applicazioni e scorciatoia `~/Desktop/aura-widget-mover.desktop`). Su GNOME Wayland serve **un logout/login** per caricarla. Disinstalla: `./launch.sh --uninstall` (rimuove anche la mini app, la voce di menu, l'icona e la scorciatoia).
+- **Sposta widget testi** (mini app GTK4/libadwaita in GJS, pacchetto `io.github.aura.WidgetMover`): si apre dal menu Applicazioni («Sposta widget testi»), dalla scorciatoia sul Desktop oppure con `aura-widget-mover` / `./tools/widget-mover/mover.js`. Mostra un'anteprima dal vivo con il blocco dei testi: si trascinano le righe liberamente (anche cliccando un punto qualsiasi dell'anteprima), oppure si usano la griglia di 9 preset 3×3, gli slider *Dimensione testo* (`size`) e *Larghezza riga* (`max_width`), l'interruttore *Orologio*, *Reimposta* e le frecce della tastiera per spostamenti fini (**Maiusc** = più veloce). Ogni modifica viene scritta subito in `~/.config/aura-widget/config.json`: l'estensione osserva il file con `Gio.FileMonitor` e riposiziona il widget in tempo reale.
+- **Configurazione** (`~/.config/aura-widget/config.json`, ricaricata a caldo): `clock` (bool), `clock_24h` (bool), `offset_ms` (anticipa/ritarda i testi in ms), `size` (scala testo/orologio), `max_width` (larghezza massima riga, frazione del monitor), `position_x` e `position_y` (centro del testo visibile come frazione del monitor, 0..1; default `0.5` e `0.56`). Da riga di comando: `aura-widget-mover --set X Y` (imposta la posizione) e `aura-widget-mover --print` (stampa la config corrente).
 - **Coesiste** con l'estensione dell'app nativa *Aura* (`aura-wallpaper@antwny.github.io`): quella dipinge il wallpaper (anche video), questa tiene i testi sopra.
-- **Test**: `gjs -m gnome-extension/aura-widget@local/tests/test-lrc.mjs` (49 controlli sul parser LRC) e `tests/test-live.mjs` (MPRIS reale di Spotify + lookup LRCLIB reale + cache + markup).
+- **Test**: `gjs -m gnome-extension/aura-widget@local/tests/test-lrc.mjs` (49 controlli sul parser LRC), `tests/test-live.mjs` (MPRIS reale di Spotify + lookup LRCLIB reale + cache + markup) e `bash tools/widget-mover/tests/test-cli.sh` (test CLI della mini app: `--print`, `--set X Y` e config).
 
 ### Interfaccia e modalità extra
 
@@ -183,8 +184,9 @@ aura/
 ├─ launch.sh                    # launcher fullscreen + scorciatoia desktop
 ├─ public/                      # icona, manifest PWA, service worker, icone PNG
 ├─ scripts/qa.mjs               # suite QA Playwright (53 controlli + screenshot)
-├─ scripts/install-widget.sh    # installa/rimuove l'app nativa GNOME (estensione + font + config)
+├─ scripts/install-widget.sh    # installa/rimuove l'app nativa GNOME (estensione + font + config + mini app)
 ├─ gnome-extension/aura-widget@local/   # app nativa GNOME Shell: widget testi sopra lo sfondo (MPRIS + LRCLIB)
+├─ tools/widget-mover/           # mini app "Sposta widget testi" (GTK4/Adw, GJS): mover.js, icona, .desktop, test/
 ├─ docs/screenshots/            # screenshot della documentazione
 └─ src/
    ├─ main.tsx · App.tsx        # bootstrap, shell, scorciatoie, idle-hide
@@ -230,6 +232,7 @@ Punti chiave:
 ```bash
 npx playwright install chromium   # una tantum
 npm run build && npm run qa       # 53 controlli automatici + screenshot in ./qa-shots
+bash tools/widget-mover/tests/test-cli.sh   # test CLI della mini app "Sposta widget testi" (separato dalla suite QA)
 ```
 
 La suite `scripts/qa.mjs` avvia un server di preview, pilota Chromium headless e verifica:
@@ -262,7 +265,7 @@ Gli screenshot prodotti dalla suite sono in `qa-shots/`; una selezione è in `do
 - La cattura dell'audio di sistema dipende dal browser (Chrome/Edge); Firefox/Safari possono non esporre l'audio nella condivisione schermo.
 - I testi provengono da **LRCLIB** (servizio pubblico): senza rete o senza corrispondenza la scena resta in modalità visuale; è sempre possibile incollare un LRC personale.
 - Il demo è composto da musica originale sintetizzata in tempo reale: nessun brano commerciale è incluso.
-- **Widget nativo GNOME**: l'estensione carica al login (su Wayland non si può caricare a caldo senza logout); una istanza per monitor; richiede un player che esponga MPRIS sul bus di sessione (Spotify desktop sì); i testi servono una connessione per il primo lookup (poi cache); il widget mostra i testi, non controlla la riproduzione; GNOME 48–51 (testata su GNOME Shell 51 / Ubuntu 25.10).
+- **Widget nativo GNOME**: l'estensione carica al login (su Wayland non si può caricare a caldo senza logout; il primo caricamento di un'estensione modificata richiede comunque logout/login); una istanza per monitor; richiede un player che esponga MPRIS sul bus di sessione (Spotify desktop sì); i testi servono una connessione per il primo lookup (poi cache); il widget mostra i testi, non controlla la riproduzione; GNOME 48–51 (testata su GNOME Shell 51 / Ubuntu 25.10). La posizione (`position_x`/`position_y`) è una frazione del monitor e l'estensione limita il testo visibile perché resti dentro lo schermo, sotto la top bar. La mini app **Sposta widget testi** richiede GTK4, libadwaita e `gjs` (già presenti su Ubuntu GNOME 25.10).
 - **Navidrome**: richiede un server raggiungibile dal browser e CORS abilitato (default in Navidrome). Lo streaming dipende dai codec supportati dal browser (MP3, FLAC, OGG, WAV, AAC ok).
 - Progetto non affiliato con Spotify, Navidrome o Instagram; i nomi degli handle nei reference appartengono ai rispettivi creatori.
 
