@@ -1,0 +1,244 @@
+/* ==========================================================================
+   NEBULA — galaxy + boxed kinetic typography
+   ========================================================================== */
+
+.nebula {
+  background: #0a0524;
+  color: #fff;
+}
+
+.nb-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(5, 2, 16, 0.42) 0%, transparent 14%, transparent 82%, rgba(5, 2, 16, 0.55) 100%);
+}
+
+.nb-corner {
+  position: absolute;
+  top: 30px;
+  right: 34px;
+  z-index: 6;
+  font-size: clamp(11px, 0.95vw, 15px);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.84);
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.55);
+  max-width: 46vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.nb-lyrics {
+  position: absolute;
+  left: 7%;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  width: 62%;
+  max-width: 64%;
+  pointer-events: none;
+}
+
+.nb-counter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: clamp(12px, 1.3vw, 24px);
+  font-family: var(--font-ui);
+  font-size: clamp(10px, 0.17em, 13px);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: rgba(255, 255, 255, 0.5);
+  white-space: nowrap;
+}
+.nb-counter-now {
+  color: #fff;
+}
+.nb-counter-total {
+  color: rgba(255, 255, 255, 0.46);
+}
+.nb-counter-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  margin: 0 3px;
+}
+.nb-counter-label {
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.nb-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.13em;
+  animation: nbStackIn 0.55s var(--ease) both;
+}
+
+@keyframes nbStackIn {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+    filter: blur(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+.nb-row {
+  line-height: 1;
+  transform-origin: left center;
+  transition: transform 0.36s var(--ease-spring), opacity 0.32s ease;
+  will-change: transform, opacity;
+}
+
+.nb-word {
+  display: inline-block;
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.028em;
+  line-height: 1.02;
+  padding: 0.045em 0.27em 0.15em;
+  border-radius: 0.2em;
+  border: 1px solid transparent;
+  /* colour switches instantly between states so boxes never pass through white-on-white */
+  transition: background 0.28s ease, box-shadow 0.38s ease, border-color 0.3s ease, padding 0.28s ease;
+  white-space: nowrap;
+}
+
+.nb-row-upcoming {
+  opacity: 0.42;
+  transform: translateX(0.05em) scale(0.9);
+}
+.nb-row-next {
+  opacity: 0.7;
+  transform: scale(0.94);
+}
+.nb-row-pending .nb-word {
+  color: rgba(255, 255, 255, 0.94);
+  background: rgba(92, 40, 190, 0.34);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.nb-row-spoken .nb-word {
+  color: #fff;
+  background: rgba(86, 36, 182, 0.62);
+  border-color: rgba(255, 255, 255, 0.32);
+  box-shadow: 0 14px 34px rgba(8, 3, 36, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.nb-row-current {
+  transform: translateX(0.05em) rotate(-1.6deg) scale(1.04);
+  z-index: 2;
+}
+.nb-row-current .nb-word {
+  color: #2a1266;
+  background: linear-gradient(180deg, #ffffff 0%, #ece1ff 100%);
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 0 0.055em rgba(255, 255, 255, 0.28), 0 0.2em 0.55em rgba(76, 22, 220, 0.55),
+    0 0 2em rgba(186, 136, 255, 0.5);
+}
+
+.nb-idle-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1em;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: #fff;
+  max-width: 92%;
+}
+.nb-idle-sub {
+  margin-top: 0.8em;
+  font-family: var(--font-ui);
+  font-size: clamp(13px, 1vw, 16px);
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.62);
+}
+.nb-idle-next {
+  margin-top: 1.1em;
+  font-weight: 600;
+  font-size: 0.42em;
+  color: rgba(255, 255, 255, 0.34);
+  max-width: 92%;
+  line-height: 1.25;
+}
+
+.nb-footer {
+  position: absolute;
+  left: 34px;
+  right: 34px;
+  bottom: 22px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  z-index: 6;
+}
+.nb-sign {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  color: rgba(255, 255, 255, 0.78);
+  white-space: nowrap;
+}
+.nb-sign span {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.4);
+}
+.nb-progress {
+  flex: 1;
+  max-width: 420px;
+  margin: 0 auto;
+}
+.nb-progress .progress-track {
+  height: 3px;
+  background: rgba(255, 255, 255, 0.18);
+}
+.nb-time {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.74);
+  white-space: nowrap;
+}
+.nb-time span {
+  color: rgba(255, 255, 255, 0.38);
+}
+
+/* embedded (inside Duo monitor) */
+.nebula.embedded .nb-lyrics {
+  left: 8%;
+  width: 74%;
+  max-width: 76%;
+}
+.nebula.embedded .nb-counter {
+  margin-bottom: clamp(8px, 1.1vw, 16px);
+}
+
+@media (max-width: 640px) {
+  .nb-corner {
+    display: none;
+  }
+  .nb-footer {
+    left: 18px;
+    right: 18px;
+  }
+  .nb-sign span {
+    display: none;
+  }
+  .nb-lyrics {
+    width: 86%;
+    max-width: 86%;
+    left: 7%;
+  }
+}

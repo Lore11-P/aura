@@ -1,0 +1,7 @@
+{
+  "uuid": "aura-wallpaper@local",
+  "name": "AURA Wallpaper",
+  "description": "Turns your desktop into the AURA living lyrics wallpaper: launches a silent, fullscreen AURA window pinned behind all windows and across every workspace. Disable the extension to get your normal wallpaper back.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "version": 1
+}
