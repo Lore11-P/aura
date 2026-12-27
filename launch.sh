@@ -4,9 +4,8 @@
 #
 #  Usage:
 #    ./launch.sh                  build if needed, serve locally, open fullscreen app
-#    ./launch.sh --wallpaper      silent wallpaper window (spawned by the GNOME extension)
-#    ./launch.sh --install        install + enable the GNOME Shell wallpaper extension
-#    ./launch.sh --uninstall      remove the GNOME extension and close the wallpaper window
+#    ./launch.sh --install        install + enable the NATIVE GNOME lyrics widget extension
+#    ./launch.sh --uninstall      remove the native GNOME widget extension
 #    ./launch.sh --install-shortcut   add a regular app shortcut (app menu + Desktop)
 #    AURA_PORT=4180 ./launch.sh   use a custom port
 #    AURA_BROWSER=firefox ./launch.sh   force a specific browser
@@ -15,88 +14,20 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 APP_DIR="$(pwd)"
 PORT="${AURA_PORT:-4173}"
-EXT_UUID="aura-wallpaper@local"
-EXT_SRC="${APP_DIR}/gnome-extension/${EXT_UUID}"
-EXT_DST="${HOME}/.local/share/gnome-shell/extensions/${EXT_UUID}"
 
 MODE="normal"
 case "${1:-}" in
-  --wallpaper) MODE="wallpaper" ;;
-  --install|--install-wallpaper) MODE="install" ;;
-  --uninstall|--uninstall-wallpaper) MODE="uninstall" ;;
+  --install|--install-widget) MODE="install" ;;
+  --uninstall|--uninstall-widget) MODE="uninstall" ;;
   --install-shortcut) MODE="shortcut" ;;
 esac
 
-# ---- GNOME Shell wallpaper extension: install / uninstall --------------------
+# ---- native GNOME lyrics widget: delegate to scripts/install-widget.sh --------
 if [ "$MODE" = "install" ]; then
-  if [ ! -f "${EXT_SRC}/extension.js" ]; then
-    echo "✗ Estensione GNOME non trovata in ${EXT_SRC}" >&2
-    exit 1
-  fi
-  if [ ! -d "${EXT_SRC}" ]; then exit 1; fi
-  mkdir -p "$(dirname "${EXT_DST}")"
-  rm -rf "${EXT_DST}"
-  cp -r "${EXT_SRC}" "${EXT_DST}"
-  printf '{"launchScript": "%s/launch.sh", "port": %s}\n' "${APP_DIR}" "${PORT}" > "${EXT_DST}/config.json"
-
-  # register the extension in org.gnome.shell enabled-extensions (idempotent)
-  python3 - "$EXT_UUID" <<'PY'
-import subprocess, sys, ast
-uuid = sys.argv[1]
-cur = subprocess.run(['gsettings', 'get', 'org.gnome.shell', 'enabled-extensions'], capture_output=True, text=True).stdout.strip()
-try:
-    items = ast.literal_eval(cur)
-    if not isinstance(items, list): items = []
-except Exception:
-    items = []
-if uuid not in items:
-    items.append(uuid)
-    out = '[' + ', '.join("'" + i + "'" for i in items) + ']'
-    subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'enabled-extensions', out], check=False)
-    print('  enabled-extensions aggiornato:', out)
-else:
-    print('  enabled-extensions già contiene', uuid)
-PY
-
-  # build the app now so the wallpaper is ready at next login
-  NEED_BUILD=0
-  if [ ! -f dist/index.html ]; then NEED_BUILD=1
-  elif [ -n "$(find src public index.html -newer dist/index.html -print -quit 2>/dev/null || true)" ]; then NEED_BUILD=1; fi
-  if [ "$NEED_BUILD" = "1" ]; then
-    echo "▸ Building AURA…"
-    if [ ! -d node_modules ]; then npm install --no-audit --no-fund >/dev/null; fi
-    npm run build >/dev/null
-  fi
-
-  # if the shell already knows the extension (already logged in with it), try to enable it live
-  gnome-extensions enable "${EXT_UUID}" >/dev/null 2>&1 || true
-
-  echo "✓ Estensione GNOME 'AURA Wallpaper' installata in ${EXT_DST}"
-  echo "  ▸ Su GNOME Wayland le estensioni vengono caricate al login: esci e rientra (o riavvia) una volta."
-  echo "  ▸ Dopo il login AURA sarà il tuo sfondo (silenzioso: segue Spotify se collegato, altrimenti demo muta)."
-  echo "  ▸ Per attivarla/disattivarla: app 'Estensioni' → AURA Wallpaper, oppure './launch.sh --uninstall'."
-  exit 0
+  exec "${APP_DIR}/scripts/install-widget.sh"
 fi
-
 if [ "$MODE" = "uninstall" ]; then
-  gnome-extensions disable "${EXT_UUID}" >/dev/null 2>&1 || true
-  rm -rf "${EXT_DST}"
-  python3 - "$EXT_UUID" <<'PY'
-import subprocess, sys, ast
-uuid = sys.argv[1]
-cur = subprocess.run(['gsettings', 'get', 'org.gnome.shell', 'enabled-extensions'], capture_output=True, text=True).stdout.strip()
-try:
-    items = ast.literal_eval(cur)
-    if not isinstance(items, list): items = []
-except Exception:
-    items = []
-if uuid in items:
-    items = [i for i in items if i != uuid]
-    out = '[' + ', '.join("'" + i + "'" for i in items) + ']'
-    subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'enabled-extensions', out], check=False)
-PY
-  echo "✓ Estensione 'AURA Wallpaper' rimossa. Lo sfondo statico tornerà al prossimo login (o subito se era attiva)."
-  exit 0
+  exec "${APP_DIR}/scripts/install-widget.sh" --uninstall
 fi
 
 if [ "$MODE" = "shortcut" ]; then

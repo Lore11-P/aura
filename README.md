@@ -39,16 +39,17 @@
 - Ricerca automatica su **[LRCLIB](https://lrclib.net)** con cache su disco, fallback di ricerca fuzzy e ordinamento per durata.
 - Offset timing regolabile, modalità *Word* / *Line*, incolla LRC personalizzato dalle impostazioni.
 
-### Sfondo del desktop (GNOME)
+### Widget nativo GNOME: testi sopra lo sfondo (senza browser)
 
-AURA può essere **il vero sfondo del desktop**, non solo una finestra:
+AURA include un'**app nativa** per GNOME Shell: l'estensione **AURA Lyrics Widget** (`gnome-extension/aura-widget@local`, GNOME 48–51) che disegna i testi sincronizzati **sopra lo sfondo del desktop** — qualunque sfondo: immagine statica o wallpaper animato dell'app nativa *Aura* — come un widget, **senza browser e senza finestre**.
 
-- `./launch.sh --install` installa ed abilita l'estensione GNOME **AURA Wallpaper** (`gnome-extension/aura-wallpaper@local`).
-- Al login l'estensione avvia `./launch.sh --wallpaper`: AURA parte in **modalità wallpaper** (`?wallpaper=1`) — nessuna barra, nessun cursore, audio muto — e la sua finestra viene tenuta **in fondo alla pila, a schermo intero e su tutti gli spazi di lavoro**. Qualsiasi finestra si apre sopra; *Mostra desktop* (Super+D) la fa riemergere.
-- In modalità wallpaper AURA mostra la **demo ambientale muta** (visualizer e testi animati grazie all'analisi audio pre-volume) e, appena avvii un brano su Spotify, **passa automaticamente** al brano reale con testi sincronizzati; quando la musica si ferma torna alla demo ambientale.
-- **Togliere/rimettere lo sfondo al volo**: tieni premuto **Esc per ~2 secondi**. L'estensione chiude la finestra e torna lo sfondo statico (e le icone del desktop); ripeti la pressione per ~2 s e AURA torna. Funziona sia con il desktop/la finestra AURA in primo piano (la pagina segnala `DISMISS` nel titolo) sia tramite l'ascolto globale dei tasti nell'estensione; un tocco breve di Esc non fa nulla e Esc continua ad arrivare normalmente alle app. Una notifica di sistema conferma l'operazione.
-- Per disattivarla del tutto: app **Estensioni** → *AURA Wallpaper* (oppure `./launch.sh --uninstall`); la finestra si chiude e torna lo sfondo statico.
-- Nota: su GNOME Wayland le estensioni vengono caricate al login, quindi dopo `--install` serve un logout/login (o riavvio). Con lo sfondo AURA attivo le icone sul desktop non sono visibili (stanno sotto la finestra); barra superiore e dock restano normali.
+- **Cosa mostra**: la riga precedente (piccola, attenuata), la riga attiva grande con **rivelazione parola per parola** (parole già cantate bianco caldo, prossime al 42% di opacità, ombra morbida per leggibilità su qualsiasi sfondo) e la riga successiva; orologio opzionale in alto a destra sotto la top bar.
+- **Dove sta**: nel layer dello sfondo di GNOME Shell (sopra wallpaper e video-wallpaper, sotto finestre, icone del desktop e top bar). Si ri-alza da solo quando cambia lo sfondo o il monitor; una copia per monitor.
+- **Da dove prende i dati**: metadati e posizione da qualunque player **MPRIS** sul bus di sessione (app Spotify desktop, Rhythmbox, VLC, mpv, …) e testi sincronizzati da **LRCLIB** (lookup esatto + ricerca fuzzy, cache in `~/.cache/aura-widget/lyrics/`). Nessun account, nessuna API key, nessun Chromium.
+- **Installa**: `./scripts/install-widget.sh` (oppure `./launch.sh --install`) copia l'estensione in `~/.local/share/gnome-shell/extensions/aura-widget@local`, installa i font Outfit/Inter in `~/.local/share/fonts`, crea `~/.config/aura-widget/config.json` e abilita l'estensione. Su GNOME Wayland serve **un logout/login** per caricarla. Disinstalla: `./launch.sh --uninstall`.
+- **Configurazione** (`~/.config/aura-widget/config.json`, ricaricata a caldo): `clock` (bool), `clock_24h` (bool), `offset_ms` (anticipa/ritarda i testi in ms), `size` (scala testo/orologio), `max_width` (larghezza massima riga, frazione del monitor).
+- **Coesiste** con l'estensione dell'app nativa *Aura* (`aura-wallpaper@antwny.github.io`): quella dipinge il wallpaper (anche video), questa tiene i testi sopra.
+- **Test**: `gjs -m gnome-extension/aura-widget@local/tests/test-lrc.mjs` (49 controlli sul parser LRC) e `tests/test-live.mjs` (MPRIS reale di Spotify + lookup LRCLIB reale + cache + markup).
 
 ### Interfaccia e modalità extra
 
@@ -79,10 +80,9 @@ npm run build && npm run preview   # → http://localhost:4173
 ### Launcher desktop (fullscreen)
 
 ```bash
-./launch.sh                  # build se necessario, server locale, finestra fullscreen
-./launch.sh --install        # installa l'estensione GNOME: AURA diventa lo sfondo del desktop
-./launch.sh --uninstall      # rimuove l'estensione e chiude lo sfondo
-./launch.sh --wallpaper      # avvia solo la finestra-sfondo (lo fa l'estensione al login)
+./launch.sh                  # build se necessario, server locale, finestra fullscreen (versione web)
+./launch.sh --install        # installa l'app nativa GNOME: testi sopra lo sfondo (widget)
+./launch.sh --uninstall      # rimuove l'app nativa GNOME
 ./launch.sh --install-shortcut   # scorciatoia "app" classica in menu Applicazioni + Desktop
 ```
 
@@ -183,7 +183,8 @@ aura/
 ├─ launch.sh                    # launcher fullscreen + scorciatoia desktop
 ├─ public/                      # icona, manifest PWA, service worker, icone PNG
 ├─ scripts/qa.mjs               # suite QA Playwright (53 controlli + screenshot)
-├─ gnome-extension/aura-wallpaper@local/   # estensione GNOME Shell: AURA come sfondo
+├─ scripts/install-widget.sh    # installa/rimuove l'app nativa GNOME (estensione + font + config)
+├─ gnome-extension/aura-widget@local/   # app nativa GNOME Shell: widget testi sopra lo sfondo (MPRIS + LRCLIB)
 ├─ docs/screenshots/            # screenshot della documentazione
 └─ src/
    ├─ main.tsx · App.tsx        # bootstrap, shell, scorciatoie, idle-hide
@@ -243,8 +244,8 @@ La suite `scripts/qa.mjs` avvia un server di preview, pilota Chromium headless e
 - **Navidrome**: mock Subsonic integrato nella suite (verifica il token MD5 salted, CORS, Range): rifiuto credenziali errate, connessione e lista libreria, streaming con segnale reale nell'analizzatore, copertina + testi LRCLIB, sync a ≈0:43, coda con `N`;
 - **Reel overlay**: hook, handle, end card con `E`;
 - **Spotify PKCE**: URL di autorizzazione con `client_id`, `code_challenge_method=S256`, scope e redirect corretti;
-- **modalità wallpaper** (`?wallpaper=1`): avvio automatico senza overlay né chrome, demo muta ma audio-reattiva (analyser pre-volume); **Esc tenuto premuto ~2 s** → marker `DISMISS` nel titolo (l'estensione GNOME rimuove lo sfondo), Esc breve ignorato;
-- **estensione GNOME** (testata in una GNOME Shell 51 headless, log in `docs/gnome-wallpaper-test.log`): adozione della finestra Chrome, fullscreen + sticky + fondo pila, resta sotto le altre finestre, dismissione con Esc (breve ignorato, lungo rimuove, lungo di nuovo ripristina), chiusura alla disattivazione;
+- **modalità wallpaper web** (`?wallpaper=1`): avvio automatico senza overlay né chrome, demo muta ma audio-reattiva (analyser pre-volume); **Esc tenuto premuto ~2 s** → marker `DISMISS` nel titolo, Esc breve ignorato;
+- **app nativa GNOME (`aura-widget@local`)**: 49 test unitari sul parser LRC + test live su bus di sessione (MPRIS Spotify reale: titolo/artista/album/durata/posizione) e LRCLIB (37 righe sincronizzate per "Creep", cache su disco); rendering St sulla base `Main.layoutManager._backgroundGroup`;
 - **mobile 390×844**: nessun overflow orizzontale in tutte le scene;
 - zero errori di console o eccezioni di pagina (ignorando solo rumore di rete atteso: 404 LRCLIB "brano non presente", richieste media annullate al cambio traccia).
 
@@ -261,7 +262,7 @@ Gli screenshot prodotti dalla suite sono in `qa-shots/`; una selezione è in `do
 - La cattura dell'audio di sistema dipende dal browser (Chrome/Edge); Firefox/Safari possono non esporre l'audio nella condivisione schermo.
 - I testi provengono da **LRCLIB** (servizio pubblico): senza rete o senza corrispondenza la scena resta in modalità visuale; è sempre possibile incollare un LRC personale.
 - Il demo è composto da musica originale sintetizzata in tempo reale: nessun brano commerciale è incluso.
-- **Sfondo GNOME**: l'estensione carica al login (su Wayland non si può caricare a caldo senza logout); copre il monitor principale; le icone del desktop restano sotto la finestra; l'estensione è pensata per GNOME 45–51 (testata su GNOME Shell 51 / Ubuntu).
+- **Widget nativo GNOME**: l'estensione carica al login (su Wayland non si può caricare a caldo senza logout); una istanza per monitor; richiede un player che esponga MPRIS sul bus di sessione (Spotify desktop sì); i testi servono una connessione per il primo lookup (poi cache); il widget mostra i testi, non controlla la riproduzione; GNOME 48–51 (testata su GNOME Shell 51 / Ubuntu 25.10).
 - **Navidrome**: richiede un server raggiungibile dal browser e CORS abilitato (default in Navidrome). Lo streaming dipende dai codec supportati dal browser (MP3, FLAC, OGG, WAV, AAC ok).
 - Progetto non affiliato con Spotify, Navidrome o Instagram; i nomi degli handle nei reference appartengono ai rispettivi creatori.
 

@@ -1,0 +1,8 @@
+{
+  "uuid": "aura-widget@local",
+  "name": "AURA Lyrics Widget",
+  "description": "Native desktop lyrics widget: synced, word-by-word lyrics from LRCLIB for whatever is playing (MPRIS: Spotify, etc.) drawn on the wallpaper layer. No browser.",
+  "shell-version": ["48", "49", "50", "51"],
+  "version": 1,
+  "url": "https://github.com/Lore11-P/aura"
+}

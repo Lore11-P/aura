@@ -1,0 +1,50 @@
+/* AURA Lyrics Widget — styles for the actors drawn on the wallpaper layer.
+   Font sizes for the clock and lyrics are set from JS (they scale with the monitor). */
+
+.aura-widget-root {
+  background-color: transparent;
+  padding: 0;
+}
+
+.aura-widget-clock {
+  background-color: transparent;
+}
+
+.aura-widget-time {
+  font-family: Outfit;
+  font-weight: 600;
+  color: #fff7ec;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+}
+
+.aura-widget-date {
+  font-family: Inter;
+  font-weight: 500;
+  color: rgba(255, 247, 236, 0.82);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
+}
+
+.aura-widget-lyrics {
+  background-color: transparent;
+}
+
+.aura-widget-prev {
+  font-family: Outfit;
+  font-weight: 500;
+  color: rgba(255, 247, 236, 0.62);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.62);
+}
+
+.aura-widget-cur {
+  font-family: Outfit;
+  font-weight: 600;
+  color: #fff7ec;
+  text-shadow: 0 3px 24px rgba(0, 0, 0, 0.62);
+}
+
+.aura-widget-next {
+  font-family: Outfit;
+  font-weight: 500;
+  color: rgba(255, 247, 236, 0.46);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.62);
+}
